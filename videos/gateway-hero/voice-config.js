@@ -21,3 +21,7 @@ export const VOICE_WAKE_PANEL = VOICE_WAKE_LOG && ["localhost", "127.0.0.1"].inc
 // ?mascotSound=0 keeps the mascot silent, to find out whether its sounds get in the way of the
 // wake word.
 export const VOICE_MASCOT_SOUND = params.get("mascotSound") !== "0";
+
+// ?vad=1 puts a Silero voice activity detector in front of the "Hei Nadi" keyword model, so the
+// model only works while someone is speaking: see wake-worker.js. Experimental and opt-in.
+export const VOICE_VAD = params.get("vad") === "1";

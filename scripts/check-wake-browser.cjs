@@ -1,4 +1,5 @@
 // Optional integration check: NODE_PATH=<directory containing playwright> node scripts/check-wake-browser.cjs [hei.wav similar-phrase.wav]
+// WAKE_VAD=1 replays the WAVs through the Silero voice activity detector first, as ?vad=1 does.
 // Uses a fake microphone and mock command server; never contacts the real voice backend.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -87,14 +88,14 @@ const { chromium } = require('playwright');
 
     // Real detector, optional recorded WAV inputs. Synthetic inputs are smoke tests, not booth acceptance.
     for (const file of process.argv.slice(2)) {
-      const result = await page.evaluate(async encoded => {
+      const result = await page.evaluate(async ({ encoded, vad }) => {
         const context = new AudioContext({ sampleRate: 16000 });
         const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
         const decoded = await context.decodeAudioData(bytes.buffer);
         const samples = new Float32Array(decoded.length + 32000);
         samples.set(decoded.getChannelData(0), 16000);
         await context.close();
-        const worker = new Worker('/videos/gateway-hero/wake-worker.js');
+        const worker = new Worker(`/videos/gateway-hero/wake-worker.js${vad ? '?vad=1' : ''}`);
         const detected = [];
         let offset = 0;
         const started = performance.now();
@@ -115,8 +116,8 @@ const { chromium } = require('playwright');
             if (data.type === 'processed') next();
           };
         });
-      }, fs.readFileSync(file).toString('base64'));
-      console.log(JSON.stringify({ file, ...result }));
+      }, { encoded: fs.readFileSync(file).toString('base64'), vad: process.env.WAKE_VAD === '1' });
+      console.log(JSON.stringify({ file, vad: process.env.WAKE_VAD === '1', ...result }));
     }
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

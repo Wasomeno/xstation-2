@@ -37,10 +37,11 @@ export function createWakeLog({ enabled = false, panel: onScreen = true, doc = g
 
   const started = clock();
   // What has gone by since the last look at the screen, and since the last line in the console.
-  const fresh = () => ({ squares: 0, samples: 0, peak: 0, heard: 0, fed: 0, processed: 0, callbacks: 0, sounds: 0 });
+  // timed, model, kwsMs and vadMs: what the detector says it spent, when it says (see processed).
+  const fresh = () => ({ squares: 0, samples: 0, peak: 0, heard: 0, fed: 0, processed: 0, callbacks: 0, sounds: 0, timed: 0, model: 0, kwsMs: 0, vadMs: 0 });
   let glance = fresh(), stretch = fresh();
   let read = () => ({}), microphone = "not opened yet", detector = "not started", last = "", wakes = 0, lastWake = "", ticks = 0, quiet = 0;
-  let panel = null, mascot = null;
+  let panel = null, mascot = null, vad = null;
 
   const note = (text) => {
     last = `${time()} ${text}`;
@@ -70,6 +71,10 @@ export function createWakeLog({ enabled = false, panel: onScreen = true, doc = g
     const feeding = now.state !== "armed" ? "not fed (see state)"
       : silent ? "NO AUDIO is arriving from the microphone"
       : `fed ${fixed(glance.fed / (TICK_MS / 1000), 2)} s of audio a second, ${fixed(now.backlog || 0, 2)} s waiting`;
+    // What listening costs: the share of the audio the keyword model got, and milliseconds of work
+    // per second of audio, for the model and, with ?vad=1, for the voice activity detector.
+    const cost = (span) => `keyword model got ${fixed(100 * span.model / span.timed, 0)}% of the audio, ${fixed(span.kwsMs / span.timed)} ms per second`
+      + (vad ? `; VAD ${fixed(span.vadMs / span.timed)} ms per second` : "");
     show([
       `WAKE LOG ${time()}`,
       `state     ${now.state || "?"}: ${MEANS[now.state] || "?"}${now.status ? `\n          "${now.status}"` : ""}`,
@@ -77,6 +82,7 @@ export function createWakeLog({ enabled = false, panel: onScreen = true, doc = g
       `mic       ${microphone}`,
       `level     ${meter(level)} ${fixed(level, 0)} dB, peak ${fixed(peak, 0)} dB${quiet >= SILENT_TICKS ? "\n          silence for ten seconds: if someone is speaking, check the input device" : ""}`,
       `detector  ${detector}; ${feeding}`,
+      ...(glance.timed ? [`cost      ${cost(glance)}${vad ? `, ${vad.speech ? "SPEECH now" : "no speech now"}` : ""}`] : []),
       `mascot    ${!mascot ? "no sound yet" : `${mascot.audible ? "" : "silenced (mascotSound=0), would have made "}"${mascot.name}" ${fixed((clock() - mascot.at) / 1000)} s ago`}`,
       `heard     ${wakes} x "Hei Nadi"${lastWake ? `, last at ${lastWake}` : ""}`,
       `last      ${last}`,
@@ -86,7 +92,7 @@ export function createWakeLog({ enabled = false, panel: onScreen = true, doc = g
     // One line every five seconds, as long as the microphone is open.
     if (stretch.callbacks) {
       const stretchLevel = decibels(Math.sqrt(stretch.squares / Math.max(1, stretch.samples)));
-      out.info(`[wake ${fixed((clock() - started) / 1000)}s] ${now.state} | mic ${fixed(stretchLevel, 0)} dB, peak ${fixed(decibels(stretch.peak), 0)} dB | heard ${fixed(stretch.heard)} s, fed to the detector ${fixed(stretch.fed)} s, worked through ${fixed(stretch.processed)} s, waiting ${fixed(now.backlog || 0, 2)} s | mascot sounds ${stretch.sounds}${mascot && !mascot.audible ? " (silenced)" : ""} | "Hei Nadi" ${wakes} x`);
+      out.info(`[wake ${fixed((clock() - started) / 1000)}s] ${now.state} | mic ${fixed(stretchLevel, 0)} dB, peak ${fixed(decibels(stretch.peak), 0)} dB | heard ${fixed(stretch.heard)} s, fed to the detector ${fixed(stretch.fed)} s, worked through ${fixed(stretch.processed)} s, waiting ${fixed(now.backlog || 0, 2)} s | mascot sounds ${stretch.sounds}${mascot && !mascot.audible ? " (silenced)" : ""} | "Hei Nadi" ${wakes} x${stretch.timed ? ` | ${cost(stretch)}` : ""}`);
     } else if (now.state && now.state !== "idle") out.info(`[wake ${fixed((clock() - started) / 1000)}s] ${now.state} | no audio has arrived from the microphone for five seconds`);
     stretch = fresh();
   };
@@ -117,7 +123,16 @@ export function createWakeLog({ enabled = false, panel: onScreen = true, doc = g
         if (fed) span.fed += seconds;
       }
     },
-    processed(seconds) { stretch.processed += seconds; },
+    // Audio the detector has worked through. Newer detectors also say what it cost: `fed`, the
+    // seconds that reached the keyword model, `kwsMs` its time, and with the VAD `vadMs` and `speech`.
+    processed(seconds, info = {}) {
+      stretch.processed += seconds;
+      if (typeof info.kwsMs !== "number") return;
+      if (typeof info.vadMs === "number") vad = { speech: Boolean(info.speech) };
+      for (const span of [glance, stretch]) {
+        span.timed += seconds; span.model += info.fed ?? seconds; span.kwsMs += info.kwsMs; span.vadMs += info.vadMs || 0;
+      }
+    },
     // A sound of the mascot's own, which the microphone may pick up; `audible` unless it is silenced.
     sound(name, audible = true) { mascot = { name, audible, at: clock() }; stretch.sounds += 1; },
     wake(phrase, started, why = "") {

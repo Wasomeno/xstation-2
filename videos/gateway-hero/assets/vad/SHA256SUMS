@@ -1,0 +1,4 @@
+30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3  onnxruntime-web-1.31.1/ort-wasm-simd-threaded.js
+b8a78c408c40da65fdc8ba0846f7b2948e92a4c6d6b23cc8e4165e428ad95443  onnxruntime-web-1.31.1/ort.wasm.min.js
+4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d  onnxruntime-web-1.31.1/ort-wasm-simd-threaded.wasm
+59892301a48e373121ff29ef512598b4e5ff7ebba1a461e05d490fb3c21b354b  silero-vad-6.3/silero_vad_16k_op15.onnx

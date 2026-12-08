@@ -96,6 +96,17 @@ test("every five seconds one console line sums up what was heard, fed and worked
   assert.match(lines.at(-1), /armed \| no audio has arrived from the microphone for five seconds/);
 });
 
+test("what listening costs is shown when the detector reports it, with and without the VAD", () => {
+  const plain = monitor();
+  for (let i = 0; i < 20; i += 1) { plain.hear(0.1); plain.log.processed(0.1, { fed: 0.1, kwsMs: 4 }); plain.tick(); }
+  assert.match(plain.panel.textContent, /cost +keyword model got 100% of the audio, 40\.0 ms per second$/m);
+  assert.match(plain.lines.at(-1), /"Hei Nadi" 0 x \| keyword model got 100% of the audio, 40\.0 ms per second$/);
+  const gated = monitor();
+  for (let i = 0; i < 20; i += 1) { gated.hear(0.1); gated.log.processed(0.1, { fed: i < 5 ? 0.1 : 0, kwsMs: i < 5 ? 4 : 0, vadMs: 1, speech: i < 5 }); gated.tick(); }
+  assert.match(gated.panel.textContent, /cost +keyword model got 0% of the audio, 0\.0 ms per second; VAD 10\.0 ms per second, no speech now/);
+  assert.match(gated.lines.at(-1), /\| keyword model got 25% of the audio, 10\.0 ms per second; VAD 10\.0 ms per second$/);
+});
+
 test("the mascot's own sounds are shown, since the microphone hears them too", () => {
   const { log, lines, panel, tick, hear } = monitor();
   hear(0.1); tick();

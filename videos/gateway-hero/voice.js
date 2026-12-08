@@ -1,10 +1,10 @@
-import { VOICE_AGENT_ID, VOICE_BOX_URL, VOICE_BOX_WS, VOICE_MASCOT_SOUND, VOICE_WAKE_LOG, VOICE_WAKE_PANEL } from "./voice-config.js?v=agent-3";
-import { createWakeLog } from "./voice-wake-log.js?v=log-1";
+import { VOICE_AGENT_ID, VOICE_BOX_URL, VOICE_BOX_WS, VOICE_MASCOT_SOUND, VOICE_VAD, VOICE_WAKE_LOG, VOICE_WAKE_PANEL } from "./voice-config.js?v=vad-1";
+import { createWakeLog } from "./voice-wake-log.js?v=vad-1";
 import { createStage } from "./voice-stage.js?v=stage-21";
 import { createAttract } from "./voice-attract.js?v=loop-17";
 import { createChirps, createMascot } from "./voice-mascot.js?v=flat-6";
 
-const WAKE_WORKER_URL = new URL("./wake-worker.js?v=hei-paths-3", import.meta.url);
+const WAKE_WORKER_URL = new URL(`./wake-worker.js?v=hei-vad-1${VOICE_VAD ? "&vad=1" : ""}`, import.meta.url);
 
 // Pinned: the ElevenLabs browser SDK is only fetched when agent mode starts a conversation.
 const AGENT_SDK_URL = "https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.35.0/+esm";
@@ -638,9 +638,9 @@ function bindVoice() {
       worker.addEventListener("message", ({ data }) => {
         if (!current()) return;
         if (data.type === "error") { log.problem("detector", data.message); stop("deaf", COPY.modelError); return; }
-        if (data.type === "ready") { log.detector(`ready, loaded in ${((performance.now() - loadingSince) / 1000).toFixed(1)} s`); modelReady = true; clearTimeout(loadingTimer); readyToListen(); }
+        if (data.type === "ready") { log.detector(`ready${data.vad ? " behind the voice activity detector" : ""}, loaded in ${((performance.now() - loadingSince) / 1000).toFixed(1)} s`); modelReady = true; clearTimeout(loadingTimer); readyToListen(); }
         if (data.epoch !== epoch) { if (data.type === "wake") log.wake(data.phrase, false, "it came from an earlier round of listening"); return; }
-        if (data.type === "processed") { queuedSeconds = Math.max(0, queuedSeconds - data.seconds); log.processed(data.seconds); }
+        if (data.type === "processed") { queuedSeconds = Math.max(0, queuedSeconds - data.seconds); log.processed(data.seconds, data); }
         if (data.type === "wake") log.wake(data.phrase, data.phrase === "Hei Nadi" && ui.root.dataset.state === "armed", `the listener is ${ui.root.dataset.state}`);
         if (data.type === "wake" && data.phrase === "Hei Nadi" && ui.root.dataset.state === "armed") {
           try { beginCommand(data.phrase); } catch { arm(`Koneksi suara terputus. ${COPY.armed}`); }
